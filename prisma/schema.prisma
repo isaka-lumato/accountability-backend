@@ -1,0 +1,175 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================
+// MEMORY MODELS
+// ============================================
+
+/// Raw natural language entries from the user
+model DailyEntry {
+  id        String   @id @default(uuid())
+  text      String   // Raw user input
+  intent    String?  // planning | reflection | update | rant
+  mood      String?  // frustrated | motivated | neutral | tired | anxious
+  createdAt DateTime @default(now())
+  
+  // Extracted data
+  extractedTasks Json?    // Array of task objects
+  blockers       String[] // Identified blockers
+  summary        String?  // AI-generated summary of entry
+  
+  // Relations
+  dailyMemory   DailyMemory? @relation(fields: [dailyMemoryId], references: [id])
+  dailyMemoryId String?
+  
+  @@index([createdAt])
+}
+
+/// Summarized data for each day
+model DailyMemory {
+  id   String   @id @default(uuid())
+  date DateTime @unique @default(now()) @db.Date
+  
+  // Daily summary
+  overallMood     String?  // Dominant mood of the day
+  tasksCompleted  Int      @default(0)
+  tasksMissed     Int      @default(0)
+  excuses         String[] // Common excuses used
+  wins            String[] // Things done well
+  summary         String?  // AI-generated day summary
+  
+  // Scores
+  honestyScore   Float?   // 0-1 scale
+  alignmentScore Float?   // 0-1 scale (alignment with goals)
+  effortScore    Float?   // 0-1 scale
+  
+  // AI feedback
+  feedback    String?  // End-of-day feedback
+  consequence String?  // Consequence for next day
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Relations
+  entries      DailyEntry[]
+  tasks        Task[]
+  weeklyMemory WeeklyMemory? @relation(fields: [weeklyMemoryId], references: [id])
+  weeklyMemoryId String?
+  
+  @@index([date])
+}
+
+/// Weekly pattern analysis
+model WeeklyMemory {
+  id        String   @id @default(uuid())
+  weekStart DateTime @unique @db.Date  // Monday of the week
+  weekEnd   DateTime @db.Date          // Sunday of the week
+  
+  // Weekly patterns
+  averageCompletion Float?   // Average task completion rate
+  consistencyScore  Float?   // How consistent across days
+  topExcuses        String[] // Most common excuses
+  topWins           String[] // Common successes
+  patterns          String?  // AI-detected patterns
+  
+  // Trend analysis
+  moodTrend    String?  // improving | declining | stable
+  effortTrend  String?  // improving | declining | stable
+  
+  summary   String? // AI-generated weekly summary
+  createdAt DateTime @default(now())
+  
+  // Relations
+  dailyMemories DailyMemory[]
+  
+  @@index([weekStart])
+}
+
+/// Long-term identity and behavior patterns
+model IdentityMemory {
+  id String @id @default(uuid())
+  
+  // Core identity metrics (updated over time)
+  disciplineLevel    Float   @default(0.5)  // 0-1 scale
+  consistencyLevel   Float   @default(0.5)  // 0-1 scale
+  honestyLevel       Float   @default(0.5)  // 0-1 scale
+  
+  // Behavior patterns
+  commonFailures     String[] // Recurring failure patterns
+  commonExcuses      String[] // Most frequent excuses over time
+  motivationTriggers String[] // What motivates this user
+  avoidancePatterns  String[] // What they tend to avoid
+  
+  // Strengths and weaknesses
+  strengths   String[]
+  weaknesses  String[]
+  
+  // AI personality adjustment
+  recommendedTone String @default("balanced") // strict | supportive | balanced
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ============================================
+// TASK MODELS
+// ============================================
+
+/// Individual tasks extracted from entries or plans
+model Task {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  priority    String   @default("medium") // high | medium | low
+  status      String   @default("pending") // pending | in_progress | completed | skipped
+  
+  // Time tracking
+  scheduledFor DateTime? @db.Date
+  completedAt  DateTime?
+  
+  // AI metadata
+  source      String?  // ingest | planning | manual
+  confidence  Float?   // AI confidence in task extraction
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Relations
+  dailyMemory   DailyMemory? @relation(fields: [dailyMemoryId], references: [id])
+  dailyMemoryId String?
+  
+  @@index([scheduledFor])
+  @@index([status])
+}
+
+// ============================================
+// DAILY PLAN MODEL
+// ============================================
+
+/// Generated daily plans
+model DailyPlan {
+  id   String   @id @default(uuid())
+  date DateTime @unique @db.Date
+  
+  // Plan content
+  tasks       Json     // Array of planned tasks
+  motivation  String?  // Motivational message
+  tone        String   @default("balanced") // strict | supportive | balanced
+  focus       String?  // Main focus for the day
+  
+  // Context used for generation
+  contextSummary String? // What memory was used
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@index([date])
+}
